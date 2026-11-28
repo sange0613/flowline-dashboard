@@ -226,3 +226,23 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  assert.match(node('#detail').innerHTML,/data-drag-task="copy-a"[\s\S]*data-drag-task="copy-b"/);
  assert.doesNotMatch(node('#detail').innerHTML,/task-deferred-heading/);
 }
+{
+ const p={id:'edit-history',name:'装修项目',stages:[stage('s-history','开工',[task('history-task','交底')],{planStart:'2026-11-28'})]};
+ const {app,node,stored}=boot({projects:[p],current:p.id});
+ assert.match(node('#detail').innerHTML,/修改节点后会在这里留下记录/);
+ node('#detail').onchange({target:{id:'stagePlanStart',value:'2026-11-30'}});
+ assert.match(node('#detail').innerHTML,/编辑记录[\s\S]*计划开始 2026-11-28 → 2026-11-30/);
+ node('#detail').oninput({target:{id:'stageRemark',value:'交底'}});
+ node('#detail').oninput({target:{id:'stageRemark',value:'交底已约时间'}});
+ const saved=stored().projects[0].stages[0];
+ assert.equal(saved.editHistory.length,2);
+ assert.equal(saved.editHistory[1].summary,'编辑阶段备注');
+ assert(Number.isFinite(Date.parse(saved.editHistory[1].at)));
+ app.undoChange();
+ const undone=stored().projects[0].stages[0];
+ assert.equal(undone.remark,'');
+ assert.equal(undone.editHistory.length,3);
+ assert.match(undone.editHistory[2].summary,/撤销 · 编辑阶段备注/);
+ assert.equal(app.normalizeProject(app.project()).stages[0].editHistory.length,3);
+ assert.equal(app.clearTemplateProgress(app.normalizeProject(app.project())).stages[0].editHistory,undefined);
+}
