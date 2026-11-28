@@ -212,6 +212,7 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  assert.equal(app.progressInfo(app.project().stages).percent,50);
  toggle();
  assert.match(node('#detail').innerHTML,/task-tile not-needed/);
+ assert.match(node('#detail').innerHTML,/data-drag-task="copy-b"[\s\S]*task-deferred-heading[\s\S]*data-drag-task="copy-a"/);
  assert.match(node('#detail').innerHTML,/恢复使用 本次不做/);
  assert.equal(app.progressInfo(app.project().stages).percent,100);
  assert.equal(app.dueTargets(app.project()).length,0);
@@ -222,4 +223,6 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  toggle();
  assert.equal(app.progressInfo(app.project().stages).percent,50);
  assert.equal(stored().projects[1].stages[0].tasks[0].notNeeded,undefined);
+ assert.match(node('#detail').innerHTML,/data-drag-task="copy-a"[\s\S]*data-drag-task="copy-b"/);
+ assert.doesNotMatch(node('#detail').innerHTML,/task-deferred-heading/);
 }
