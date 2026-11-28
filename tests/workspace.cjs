@@ -200,3 +200,26 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  assert.match(node('#modalBody').innerHTML,/材料合计 · ¥150[\s\S]*水管/);
  assert.doesNotMatch(node('#modalBody').innerHTML,/电工/);
 }
+{
+ const source={id:'optional-template',name:'施工模板',isTemplate:true,stages:[stage('original','施工',[task('original-a','本次不做'),task('original-b','需完成')])]};
+ const instance={id:'optional-flow',name:source.name,templateId:source.id,stages:[stage('copied','施工',[
+  {...task('copy-a','本次不做'),sourceId:'original-a',dueDate:'2020-01-01'},
+  {...task('copy-b','需完成',true),sourceId:'original-b'}
+ ],{sourceId:'original'})]};
+ const p={id:'optional-project',name:'施工项目',activeFlow:instance.id,flows:[instance],stages:instance.stages};
+ const {app,node,stored}=boot({projects:[source,p],current:p.id});
+ const toggle=()=>node('.workbody').onclick({target:{closest:selector=>selector==='[data-task-need]'?{dataset:{taskNeed:'copy-a'}}:null}});
+ assert.equal(app.progressInfo(app.project().stages).percent,50);
+ toggle();
+ assert.match(node('#detail').innerHTML,/task-tile not-needed/);
+ assert.match(node('#detail').innerHTML,/恢复使用 本次不做/);
+ assert.equal(app.progressInfo(app.project().stages).percent,100);
+ assert.equal(app.dueTargets(app.project()).length,0);
+ assert.equal(stored().projects[1].stages[0].tasks[0].notNeeded,true);
+ app.syncTemplateLinks();
+ assert.equal(app.project().stages[0].tasks[0].notNeeded,true);
+ assert.equal(app.state.projects[0].stages[0].tasks[0].notNeeded,undefined);
+ toggle();
+ assert.equal(app.progressInfo(app.project().stages).percent,50);
+ assert.equal(stored().projects[1].stages[0].tasks[0].notNeeded,undefined);
+}
