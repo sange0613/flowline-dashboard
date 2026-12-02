@@ -211,6 +211,10 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  const toggle=()=>node('.workbody').onclick({target:{closest:selector=>selector==='[data-task-need]'?{dataset:{taskNeed:'copy-a'}}:null}});
  assert.equal(app.progressInfo(app.project().stages).percent,50);
  toggle();
+ assert.match(node('#detail').innerHTML,/data-toggle-deferred aria-expanded="false"/);
+ assert.doesNotMatch(node('#detail').innerHTML,/data-drag-task="copy-a"/);
+ node('.workbody').onclick({target:{closest:selector=>selector==='[data-toggle-deferred]'?{}:null}});
+ assert.match(node('#detail').innerHTML,/data-toggle-deferred aria-expanded="true"/);
  assert.match(node('#detail').innerHTML,/task-tile not-needed/);
  assert.match(node('#detail').innerHTML,/data-drag-task="copy-b"[\s\S]*task-deferred-heading[\s\S]*data-drag-task="copy-a"/);
  assert.match(node('#detail').innerHTML,/恢复使用 本次不做/);
@@ -245,4 +249,19 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  assert.match(undone.editHistory[2].summary,/撤销 · 编辑阶段备注/);
  assert.equal(app.normalizeProject(app.project()).stages[0].editHistory.length,3);
  assert.equal(app.clearTemplateProgress(app.normalizeProject(app.project())).stages[0].editHistory,undefined);
+}
+{
+ const active={id:'search-active',name:'当前施工清单',stages:[stage('stage-a','交底',[{...task('task-a','待查词'),notNeeded:true}])]};
+ const other={id:'search-other',name:'其他清单',stages:[stage('stage-b','其他节点',[task('task-b','其他待查词')])]};
+ const p={id:'search-project',name:'施工项目',activeFlow:active.id,flows:[active,other],stages:active.stages};
+ const {node}=boot({projects:[p],current:p.id});
+ node('#checklistSearchBtn').onclick();
+ assert.match(node('#modalBody').innerHTML,/搜索 · 当前施工清单/);
+ const input=node('#globalSearchInput');
+ input.value='待查词';input.oninput();
+ assert.match(node('#searchResults').innerHTML,/本项目不需要/);
+ assert.doesNotMatch(node('#searchResults').innerHTML,/其他待查词/);
+ input.onkeydown({key:'Enter',preventDefault(){}});
+ assert.match(node('#detail').innerHTML,/data-toggle-deferred aria-expanded="true"/);
+ assert.match(node('#detail').innerHTML,/data-drag-task="task-a"/);
 }
