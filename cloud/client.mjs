@@ -45,12 +45,12 @@ export function createSyncClient(api){
   }catch(error){if(token!==generation)return;status(error.message?.includes('格式')||error.message?.includes('同步码')?error.message:navigator.onLine?'连接未成功 · 本机已保存，稍后重试':'离线 · 已保存在本机');retryTimer=setTimeout(()=>{if(token===generation&&!disposed)void connect(code,{remember:false})},10000)}
  }
  function changed(){if(session){capture(session)}}
- function disconnect(){stop();lastSyncedAt=0;localStorage.removeItem(CODE_KEY);status('已断开 · 数据保留在本机')}
+ function disconnect({forget=true}={}){stop();lastSyncedAt=0;if(forget)localStorage.removeItem(CODE_KEY);status('已断开 · 数据保留在本机')}
  function flush(){if(session){capture(session);paint(session);if(session.pending.size)void push(session)}}
- window.addEventListener('online',()=>{const code=localStorage.getItem(CODE_KEY);if(code)void connect(code,{remember:false})});
+ window.addEventListener('online',()=>{const code=api.parentCode ? api.parentCode() : localStorage.getItem(CODE_KEY);if(code)void connect(code,{remember:false}).catch(()=>{})});
  window.addEventListener('offline',()=>{if(session)status('离线 · 已保存在本机')});
  window.addEventListener('focus',flush);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')flush()});
  document.addEventListener('focusout',()=>setTimeout(()=>{if(session)paint(session)},0));document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>setTimeout(flush,0)));window.addEventListener('dragend',()=>setTimeout(flush,0));
- window.addEventListener('storage',event=>{if(event.key===CODE_KEY){const code=localStorage.getItem(CODE_KEY);if(code)void connect(code,{remember:false});else{stop();status('尚未连接')}}});
+ window.addEventListener('storage',event=>{if(!api.parentCode&&event.key===CODE_KEY){const code=localStorage.getItem(CODE_KEY);if(code)void connect(code,{remember:false});else{stop();status('尚未连接')}}});
  return {connect,disconnect,changed,flush,status:()=>display,connected:()=>!!session?.ready,dispose(){stop();disposed=true}};
 }
