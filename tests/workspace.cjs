@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.slice(html.indexOf("document.addEventListener('DOMContentLoaded'"),html.lastIndexOf('</script>'));
-function boot(seed,route){const nodes=new Map(),listeners={};let stored=seed?JSON.stringify(seed):null,id=0;const extras=new Map();const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{value:'',dataset:{},style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},textContent:'',innerHTML:'',children:[],contentWindow:{postMessage(){}},querySelector:s=>node(selector+' '+s),querySelectorAll:()=>[],addEventListener(){},replaceChildren(){},append(){},showModal(){},close(){},focus(){}});return nodes.get(selector)};
+function boot(seed,route,extras=new Map()){const nodes=new Map(),listeners={};let stored=seed?JSON.stringify(seed):null,id=0;const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{value:'',dataset:{},style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},textContent:'',innerHTML:'',children:[],contentWindow:{postMessage(){}},querySelector:s=>node(selector+' '+s),querySelectorAll:()=>[],addEventListener(){},replaceChildren(){},append(){},showModal(){},close(){},focus(){}});return nodes.get(selector)};
  const document={querySelector:selector=>selector==='#detail [data-inline-editor]'&&!node('#detail').innerHTML.includes('data-inline-editor')?null:node(selector),querySelectorAll:()=>[],createElement:()=>node('created-'+ ++id),createTextNode:s=>s,addEventListener:(type,fn)=>{if(type==='DOMContentLoaded')fn()}};
  document.body=node('body');const context={document,window:{addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn)}},localStorage:{getItem:k=>k==='flowline.workspace.v1'?stored:(extras.get(k)||null),setItem:(k,v)=>{if(k==='flowline.workspace.v1')stored=v;else extras.set(k,v)},removeItem:k=>extras.delete(k)},crypto:{randomUUID:()=>`test-${++id}`},setTimeout:()=>1,clearTimeout(){},console,Date,URL,Blob,FormData:class{constructor(form){return form}}};context.globalThis=context;if(route){context.location={hash:route,pathname:'/',search:''};context.history={replaceState(){context.location.hash=''}};context.URLSearchParams=URLSearchParams;}
  vm.createContext(context);const exposed=script.replace(/\}\);\s*$/,`globalThis.app={projectMaterials,materialLinksPanel,materialLinksForm,purchaseForm,prepareWorkspaceBackup,importWorkspaceBackup,shiftDate,shiftDates,trashStore,trashRead,trashRestore,projectForm,enterProject,dueTargets,offerPromotion,createFlow,linkedTemplate,publishCard,restoreCard,stageForm,itemForm,stampActual,applyRoute,useCurrentTemplate,applyCloudWorkspace,projectComplete,searchRecords,navigateTo,templateShape,templateDiff,recordTemplateUpdates,projectTemplateNotices,cloudStatus,syncStatusText,get state(){return state},set state(v){state=v},project,stage,save,render,draw,detail,syncTemplateLinks,normalizeProject,previewImport,validateDrawingBackup,drawingBackupProject,clearTemplateProgress,progressInfo,liveStages,projectPreview,removeFlow,undoChange,get history(){return undoHistory},get selected(){return selected},set selected(v){selected=v},get unfinished(){return onlyUnfinished}};});`);vm.runInContext(exposed,context);return {app:context.app,node,listeners,stored:()=>JSON.parse(stored)};}
@@ -264,4 +264,33 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  input.onkeydown({key:'Enter',preventDefault(){}});
  assert.match(node('#detail').innerHTML,/data-toggle-deferred aria-expanded="true"/);
  assert.match(node('#detail').innerHTML,/data-drag-task="task-a"/);
+}
+
+{
+ const design={id:'design',name:'A 设计',stages:[stage('empty-stage','空节点')]};
+ const work={id:'work',name:'B 施工',stages:[stage('work-now','施工进行中',[task('first','先做这项')],{status:'active'}),stage('work-later','查看过的节点',[task('later','后续事项')])]};
+ const primary={id:'primary',name:'主要项目',activeFlow:design.id,flows:[design,work],stages:design.stages};
+ const secondary={id:'secondary',name:'另一个项目',stages:[stage('other-stage','另一项目节点')]};
+ const browser=new Map(),seed={projects:[primary,secondary],current:secondary.id};
+ const {app,node,stored}=boot(seed,undefined,browser);
+ const open=id=>app.enterProject(app.state.projects.find(project=>project.id===id));
+ open(primary.id);
+ assert.equal(app.project().activeFlow,work.id,'first visit prefers a checklist with actual pending tasks');
+ assert.equal(app.selected,'work-now');
+ node('.workbody').onclick({target:{closest:selector=>selector==='[data-stage]'?{dataset:{stage:'work-later'}}:null}});
+ open(secondary.id);
+ open(primary.id);
+ assert.equal(app.selected,'work-later','returning to a project restores the previously opened stage');
+ const reloaded=boot(stored(),'#',browser);
+ reloaded.app.enterProject(reloaded.app.project());
+ assert.equal(reloaded.app.selected,'work-later','the position persists through reload');
+ assert.match(node('#totalProgress').innerHTML,/list-progress-link[^>]*data-nav-flow="design"[^>]*data-nav-stage="empty-stage"/);
+ node('#totalProgress').onclick({target:{closest:()=>({dataset:{navProject:primary.id,navFlow:design.id,navStage:'empty-stage',navDetail:''}})}});
+ assert.equal(app.project().activeFlow,design.id);
+ assert.equal(app.selected,'empty-stage');
+ app.project().stages[0].inactive=true;
+ open(secondary.id);
+ open(primary.id);
+ assert.equal(app.selected,'work-now','a retired saved stage falls back to a checklist with pending work');
+ console.log('PASS: project position persists independently, and progress links open their own checklist');
 }
