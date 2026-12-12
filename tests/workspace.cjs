@@ -4,7 +4,7 @@ const script=html.slice(html.indexOf("document.addEventListener('DOMContentLoade
 function boot(seed,route,extras=new Map()){const nodes=new Map(),listeners={};let stored=seed?JSON.stringify(seed):null,id=0;const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{value:'',dataset:{},style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},textContent:'',innerHTML:'',children:[],contentWindow:{postMessage(){}},querySelector:s=>node(selector+' '+s),querySelectorAll:()=>[],addEventListener(){},replaceChildren(){},append(){},showModal(){},close(){},focus(){}});return nodes.get(selector)};
  const document={querySelector:selector=>selector==='#detail [data-inline-editor]'&&!node('#detail').innerHTML.includes('data-inline-editor')?null:node(selector),querySelectorAll:()=>[],createElement:()=>node('created-'+ ++id),createTextNode:s=>s,addEventListener:(type,fn)=>{if(type==='DOMContentLoaded')fn()}};
  document.body=node('body');const context={document,window:{addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn)}},localStorage:{getItem:k=>k==='flowline.workspace.v1'?stored:(extras.get(k)||null),setItem:(k,v)=>{if(k==='flowline.workspace.v1')stored=v;else extras.set(k,v)},removeItem:k=>extras.delete(k)},crypto:{randomUUID:()=>`test-${++id}`},setTimeout:()=>1,clearTimeout(){},console,Date,URL,Blob,FormData:class{constructor(form){return form}}};context.globalThis=context;if(route){context.location={hash:route,pathname:'/',search:''};context.history={replaceState(){context.location.hash=''}};context.URLSearchParams=URLSearchParams;}
- vm.createContext(context);const exposed=script.replace(/\}\);\s*$/,`globalThis.app={projectMaterials,materialLinksPanel,materialLinksForm,purchaseForm,prepareWorkspaceBackup,importWorkspaceBackup,shiftDate,shiftDates,trashStore,trashRead,trashRestore,projectForm,enterProject,dueTargets,offerPromotion,createFlow,linkedTemplate,publishCard,restoreCard,stageForm,itemForm,stampActual,applyRoute,useCurrentTemplate,applyCloudWorkspace,projectComplete,searchRecords,navigateTo,templateShape,templateDiff,recordTemplateUpdates,projectTemplateNotices,cloudStatus,syncStatusText,get state(){return state},set state(v){state=v},project,stage,save,render,draw,detail,syncTemplateLinks,normalizeProject,previewImport,validateDrawingBackup,drawingBackupProject,clearTemplateProgress,progressInfo,liveStages,projectPreview,removeFlow,undoChange,get history(){return undoHistory},get selected(){return selected},set selected(v){selected=v},get unfinished(){return onlyUnfinished}};});`);vm.runInContext(exposed,context);return {app:context.app,node,listeners,stored:()=>JSON.parse(stored)};}
+ vm.createContext(context);const exposed=script.replace(/\}\);\s*$/,`globalThis.app={todayItems,jumpFromHere,returnToSource,projectMaterials,materialLinksPanel,materialLinksForm,purchaseForm,prepareWorkspaceBackup,importWorkspaceBackup,shiftDate,shiftDates,trashStore,trashRead,trashRestore,projectForm,enterProject,dueTargets,offerPromotion,createFlow,linkedTemplate,publishCard,restoreCard,stageForm,itemForm,stampActual,applyRoute,useCurrentTemplate,applyCloudWorkspace,projectComplete,searchRecords,navigateTo,templateShape,templateDiff,recordTemplateUpdates,projectTemplateNotices,cloudStatus,syncStatusText,get state(){return state},set state(v){state=v},project,stage,save,render,draw,detail,syncTemplateLinks,normalizeProject,previewImport,validateDrawingBackup,drawingBackupProject,clearTemplateProgress,progressInfo,liveStages,projectPreview,removeFlow,undoChange,get history(){return undoHistory},get selected(){return selected},set selected(v){selected=v},get unfinished(){return onlyUnfinished}};});`);vm.runInContext(exposed,context);return {app:context.app,node,listeners,stored:()=>JSON.parse(stored)};}
 const task=(id,text,done=false,details='')=>({id,text,done,details});
 const stage=(id,title,tasks=[],extra={})=>({id,title,tasks,status:'pending',notes:[],remark:'',...extra});
 const template={id:'t',name:'模板',isTemplate:true,viewMode:'cards',stages:[stage('s1','第一阶段',[task('a','事项一'),task('b','事项二')]),stage('s2','第二阶段')]};
@@ -311,4 +311,20 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  app.enterProject(app.project(),materials.id);
  assert.equal(node('#roundControl').hidden,false);
  assert.match(node('#totalProgress').innerHTML,/aria-current="true"[^>]*data-nav-flow="materials"/);
+}
+
+{
+ const tasks=[{...task('due','到期'),dueDate:'2026-12-12'},{...task('skip','不需要'),notNeeded:true,dueDate:'2026-12-11'},{...task('checked','完成',true),dueDate:'2026-12-12'}];
+ const first={id:'first',name:'项目一',stages:[stage('a','已完成',[],{status:'done'}),stage('b','施工',tasks,{planStart:'2026-12-12'})]};
+ const second={id:'second',name:'项目二',stages:[stage('c','选材',[],{dueDate:'2026-12-11'})]};
+ const {app,node}=boot({projects:[first,second,{...second,id:'old',archived:true},{...second,id:'template',isTemplate:true}],current:'first'});
+ const today=app.todayItems(new Date(2026,11,12));
+ assert.deepEqual(Array.from(today,item=>item.title),['选材','到期','施工']);
+ app.navigateTo({projectId:'first',stageId:'a'});
+ assert.match(node('#detail').innerHTML,/进入下一节点/);
+ app.jumpFromHere(today[0]);
+ assert.equal(app.selected,'c');
+ app.returnToSource();
+ assert.equal(app.selected,'a');
+ assert.equal(app.project().id,'first');
 }
