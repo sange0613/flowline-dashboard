@@ -294,3 +294,21 @@ console.log('PASS: drawing mode uses the same add scopes and restores archived c
  assert.equal(app.selected,'work-now','a retired saved stage falls back to a checklist with pending work');
  console.log('PASS: project position persists independently, and progress links open their own checklist');
 }
+
+{
+ const design={id:'design',name:'设计项目流程',stages:[
+  stage('one','初次沟通'),stage('two','现场量尺',[],{status:'done'}),stage('three','平面方案')
+ ]};
+ const materials={id:'materials',name:'主材待定清单',stages:[stage('tiles','瓷砖')]};
+ const p={id:'mixed',name:'混合项目',sourceTemplateName:'设计项目流程、主材待定清单',flows:[design,materials],activeFlow:design.id,stages:design.stages};
+ const {app,node}=boot({projects:[p],current:p.id});
+ assert.equal(node('#roundControl').hidden,true);
+ node('#onlyUnfinished').onchange({target:{checked:true}});
+ assert.match(node('#detail').innerHTML,/data-stage="three"[^>]*aria-label="下一节点"/);
+ node('.workbody').onclick({target:{closest:selector=>selector==='[data-stage]'?{dataset:{stage:'three'}}:null}});
+ assert.equal(app.selected,'three');
+ assert.match(node('#detail').innerHTML,/data-stage="one"[^>]*aria-label="上一节点"/);
+ app.enterProject(app.project(),materials.id);
+ assert.equal(node('#roundControl').hidden,false);
+ assert.match(node('#totalProgress').innerHTML,/aria-current="true"[^>]*data-nav-flow="materials"/);
+}
