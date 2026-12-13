@@ -186,7 +186,22 @@ function valid(a){return Array.isArray(a)&&a.length<=1000&&a.every(x=>x&&typeof 
 try{const s=localStorage.getItem(storageKey);if(s){const a=JSON.parse(s);if(valid(a))items=a;else toast('原记录格式异常，已显示初始清单')}}catch(e){toast('无法读取保存记录，请使用导出备份')}
 items=normalizeItems(items);if(templateMode)items.forEach(it=>it.done=false);$('category').replaceChildren(...categorySelect(categories[0],'所属类别').children);const customCategory=document.createElement('input');customCategory.id='customCategory';customCategory.placeholder='填写新分类名称（可选）';customCategory.setAttribute('aria-label','新分类名称');$('category').after(customCategory);
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),2500)}
-function save(refresh=true,change=null){queueMicrotask(()=>sendDrawingState(change));try{localStorage.setItem(storageKey,JSON.stringify(items));$('saveState').textContent='已自动保存 · 当前浏览器'}catch(e){$('saveState').textContent='保存失败，请导出备份';toast('浏览器存储不可用，请导出备份')}if(refresh)render();else updateProgress()}
+// Keep the last structures independently of sync, including names and order.
+function structure(list){
+ return JSON.stringify(list.map(({id,title,category})=>[id,title,category]));
+}
+function rememberStructure(){
+ if(!embedded||!loadedStructure||structure(items)===loadedStructure)return;
+ const historyKey='flowline.structure-history.v1';
+ try{
+  const history=JSON.parse(localStorage.getItem(historyKey)||'[]');
+  const entry={scope:drawingScope,at:Date.now(),items:JSON.parse(loadedStructure),next:JSON.parse(structure(items))};
+  localStorage.setItem(historyKey,JSON.stringify([entry,...history].slice(0,12)));
+ }catch{toast('本机结构备份未保存，请导出备份')}
+ loadedStructure=structure(items);
+}
+let loadedStructure='';
+function save(refresh=true,change=null){rememberStructure();queueMicrotask(()=>sendDrawingState(change));try{localStorage.setItem(storageKey,JSON.stringify(items));$('saveState').textContent='已自动保存 · 当前浏览器'}catch(e){$('saveState').textContent='保存失败，请导出备份';toast('浏览器存储不可用，请导出备份')}if(refresh)render();else updateProgress()}
 function appendNoteSection(parent,label,value,className){if(!value.trim())return;const section=document.createElement('section');section.className='note-section';const heading=document.createElement('div');heading.className='note-label';heading.textContent=label;const lines=document.createElement('ul');lines.className='note-lines '+className;value.split(/\r?\n/).forEach(line=>{const row=document.createElement('li');row.textContent=line||'\u00a0';lines.append(row)});section.append(heading,lines);parent.append(section)}
 function mountNoteTable(parent,item){const content=[item.keys,item.notes].filter(value=>value.length).join('\n');if(!content)return;const text=document.createElement('div');text.className='table-note-text note-section';text.textContent=content;parent.append(text)}
 function renderNoteEditor(value){let values=value?value.split(/\r?\n/):[''];const list=$('noteEditorRows');function sync(){$('notes').value=values.join('\n')}function draw(focusIndex){list.replaceChildren();values.forEach((value,index)=>{const row=document.createElement('div');row.className='note-editor-row';const input=document.createElement('textarea');input.rows=1;input.value=value;input.setAttribute('aria-label','备注第'+(index+1)+'行');input.oninput=()=>{values[index]=input.value;sync()};const remove=document.createElement('button');remove.type='button';remove.className='plain';remove.textContent='删除';remove.setAttribute('aria-label','删除备注第'+(index+1)+'行');remove.onclick=()=>{values.splice(index,1);sync();draw()};row.append(input,remove);list.append(row)});if(focusIndex!==undefined)list.children[focusIndex]?.querySelector('textarea').focus()}sync();draw();$('addEditorNote').onclick=()=>{values.push('');sync();draw(values.length-1)}}
@@ -224,6 +239,9 @@ function focusDrawingTarget(target){let element;if(target.noteColumn!==undefined
 function applyUnfinished(value){filter=value?'todo':'all';document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter))}
 function notifyDrawingIdle(){setTimeout(()=>parent.postMessage({type:'flowline-drawing-idle',scope:drawingScope},'*'),0)}document.addEventListener('focusout',notifyDrawingIdle);document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',notifyDrawingIdle));
 function sendDrawingState(change=null){parent.postMessage({type:'flowline-drawing-state',scope:drawingScope,items,pageNotes,...(change?{change}:{})},'*')}
-window.addEventListener('message',e=>{if(e.source!==parent)return;if(e.data?.type==='flowline-focus'&&e.data.scope===drawingScope){focusDrawingTarget(e.data.target||{});return}if(e.data?.type==='flowline-filter'&&e.data.scope===drawingScope){applyUnfinished(e.data.unfinished);render();return}if(e.data?.type!=='flowline-drawing-init')return;const d=e.data.data;if(d&&valid(d.items)){promotableIds=d.promotableIds||[];canSyncTemplate=!!d.canSyncTemplate;linkedTemplateName=d.templateName||'';applyUnfinished(!!d.unfinished);items=normalizeItems(d.items);if(templateMode)items.forEach(it=>it.done=false);if(d.pageNotes&&validPageNotes(d.pageNotes))pageNotes=normalizePageNotes(d.pageNotes);save();savePageNotes();render();renderPageNotes()}sendDrawingState()});
+window.addEventListener('message',e=>{if(e.source!==parent)return;if(e.data?.type==='flowline-focus'&&e.data.scope===drawingScope){focusDrawingTarget(e.data.target||{});return}if(e.data?.type==='flowline-filter'&&e.data.scope===drawingScope){applyUnfinished(e.data.unfinished);render();return}if(e.data?.type!=='flowline-drawing-init')return;const d=e.data.data;if(d&&valid(d.items)){promotableIds=d.promotableIds||[];canSyncTemplate=!!d.canSyncTemplate;linkedTemplateName=d.templateName||'';applyUnfinished(!!d.unfinished);
+categories.length=0;
+items=normalizeItems(d.items);
+loadedStructure=structure(items);if(templateMode)items.forEach(it=>it.done=false);if(d.pageNotes&&validPageNotes(d.pageNotes))pageNotes=normalizePageNotes(d.pageNotes);render();renderPageNotes()}});
 parent.postMessage({type:'flowline-drawing-ready',scope:drawingScope},'*');
 </script></body></html>

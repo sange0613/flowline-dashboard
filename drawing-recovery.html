@@ -34,7 +34,8 @@ for(const snapshot of [current,...(read('flowline.cloud.recovery.v1')||[])]){
  const date=snapshot?.at?new Date(snapshot.at).toLocaleString():'当前';
  for(const p of snapshot?.projects||[]){
   for(const f of p.flows?.length?p.flows:[p]){
-   if(f.viewMode!=='drawing'&&!f.drawingData)continue;
+   if(f.viewMode!=='drawing'&&!f.drawingData?.items?.length)continue;
+   if(f.viewMode!=='drawing'&&!f.name.includes('施工图'))continue;
    const items=f.stages.map(s=>({...f.drawingData?.items?.find(i=>i.id===s.id),id:s.id,title:s.title,category:s.category,notes:s.remark,done:s.status==='done'}));
    add(date+' · '+p.name,p.id+'--'+(p===f?'template':f.id),items,f.drawingData?.pageNotes);
   }
@@ -45,6 +46,12 @@ for(const key of Object.keys(localStorage)){
  const scope=key.slice('flowline-drawing-'.length);
  const owner=current?.projects?.find(p=>scope.startsWith(p.id+'--'));
  add('独立副本 · '+(owner?.name||'未匹配项目'),scope,read(key),read('flowline-drawing-page-notes-'+scope));
+}
+for(const entry of read('flowline.structure-history.v1')||[]){
+ const label=new Date(entry.at).toLocaleString();
+ for(const [name,list] of [['修改前',entry.items],['修改后',entry.next]]){
+  add(label+' · '+name+'结构',entry.scope,list.map(([id,title,category])=>({id,title,category})));
+ }
 }
 document.querySelector('button').onclick=()=>{
  const a=document.createElement('a');
