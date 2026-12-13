@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>本机项目核对</title>
+<style>body{background:#181a18;color:#ddd;font:16px/2 system-ui;margin:5vh auto;max-width:860px}input,button{padding:10px;margin:6px;border-radius:9px}p{border-bottom:1px solid #555}</style>
+<h1>本机项目核对</h1>只读检查项目、回收站、同步前备份与本机缓存。输入关键词，多个词用空格分隔。<br>
+<input id="q" aria-label="项目关键词"><button id="search">查找项目</button><main></main>
+<script>
+const out=document.querySelector('main'),q=document.querySelector('input');
+function line(s){const p=document.createElement('p');p.textContent=s;out.append(p);return p}
+document.querySelector('button').onclick=async()=>{
+ out.replaceChildren();
+ const words=q.value.split(/\s+/).filter(Boolean);
+ if(!words.length)return;
+ const match=s=>words.some(w=>s.includes(w));
+ function inspect(w,label){
+ if(!w)return;
+ const list=[...(w.projects||[]),...(w.trash||[]).filter(e=>e.kind==='项目').map(e=>e.item)];
+ line(label+' · '+list.length+' 份 · '+list.filter(x=>x&&!x.isTemplate).map(x=>x.name).join('、'));
+ for(const p of list)if(p?.name&&match(p.name)){
+ const row=line(label+' · '+p.name+' · '+[p.projectStart,p.projectEnd,...(p.flows||[]).map(f=>f.name)].join(' '));
+ const b=document.createElement('button');b.textContent='导出单个项目';row.append(b);
+ b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,projects:[p]})],{type:'application/json'}));a.download='本机单项备份-'+Date.now()+'.json';a.click()};
+ }
+ }
+ for(const k of Object.keys(localStorage)){
+ if(!/^(flowline\.(workspace\.v1|cloud\.recovery\.v1|cloud\.cache\.|trash\.local\.v1|template-notices\.v1)|project-checkin-)/.test(k)||/code|token/i.test(k))continue;
+ try{
+ let raw=localStorage.getItem(k);
+ if(raw.startsWith('flowline-cache-gzip-v1:'))raw=await new Response(new Blob([Uint8Array.from(atob(raw.split(':')[1]),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ const data=JSON.parse(raw);
+ if(k==='flowline.workspace.v1')inspect(data,'当前');
+ if(k==='flowline.trash.local.v1')inspect({trash:data},'旧回收站');
+ if(k==='flowline.cloud.recovery.v1')for(const a of data)inspect(a,new Date(a.at).toLocaleString());
+ if(data?.visible)inspect(data.visible,'缓存');
+ if(match(raw))line('关键词命中 · '+k.split('.').slice(0,3).join('.')+' · '+[...new Set(Object.values(data?.model?.fields||{}).map(e=>e.value).filter(v=>typeof v==='string'&&v.length<70&&match(v)))].slice(0,10).join('、'));
+ }catch{if(k.startsWith('flowline.'))line('无法读取 '+k.split('.').slice(0,3).join('.'))}
+ }
+ line('核对结束');
+};
+</script></html>
