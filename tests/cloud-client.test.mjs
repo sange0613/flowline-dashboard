@@ -49,3 +49,18 @@ test('legacy migration preserves encrypted backup, partitions projects and trash
   assert.deepEqual(service.entries().find(([token])=>token===backup[0]),backup);
  }finally{a.client.dispose();b.client.dispose()}
 });
+
+test('a stale open tab reconnecting with a newer shared cache cannot undo a rename or removal',async()=>{
+ const service=backend(),a=device(service,initial),b=device(service,{projects:[]}),code='TABGUARDTEST23456789';
+ try{
+  await a.client.connect(code);await b.client.connect(code);
+  a.setBusy(true);
+  const stage=b.state.projects[0].stages[0];
+  stage.title='新版';stage.tasks.pop();b.client.changed();b.client.flush();
+  await waitFor(()=>b.status==='已同步','newer tab saved');
+  for(const [k,v] of b.cache)if(k.startsWith('flowline.cloud.cache.'))a.cache.set(k,v);
+  a.setBusy(false);await a.client.connect(code);
+  assert.equal(a.state.projects[0].stages[0].title,'新版');
+  assert.equal(a.state.projects[0].stages[0].tasks.length,1);
+ }finally{a.client.dispose();b.client.dispose()}
+});

@@ -31,11 +31,17 @@ export function createSyncClient(api){
   if(!isCurrent(s))return;const localBefore=s.model;for(const id of pendingPaths)if(sameRecord(localBefore.fields[id],pendingModel.fields[id]))s.pending.delete(id);let next=merge(localBefore,committed);const remainingStamp={at:Math.max(Date.now(),latest(next)+1),by:device};for(const id of s.pending)if(localBefore.fields[id])next.fields[id]={...localBefore.fields[id],...remainingStamp};s.model=next;s.retry=2500;persist(s);paint(s);status(s.pending.size?'有修改待同步':'已同步');
  }catch(error){if(isCurrent(s)){status(error.message?.includes('容量')?error.message:navigator.onLine?'同步未成功 · 本机已保存，稍后重试':'离线 · 已保存在本机');retry(s)}}finally{s.uploading=false;if(isCurrent(s)&&(s.pending.size||s.again)&&!s.timer)schedule(s,s.retry)}}
  function stop(){generation++;clearTimeout(retryTimer);if(session){session.closed=true;clearTimeout(session.timer);session.unsubscribe?.()}session=null}
- async function connect(raw,{remember=true}={}){const code=cleanCode(raw);if(code.length<12)throw Error('同步码至少需要12位字母或数字');stop();const token=generation;lastSyncedAt=0;status('正在连接');if(remember)localStorage.setItem(CODE_KEY,code);
+ async function connect(raw,{remember=true}={}){const code=cleanCode(raw);if(code.length<12)throw Error('同步码至少需要12位字母或数字');const previous=session?.code===code?session:null;stop();const token=generation;lastSyncedAt=0;status('正在连接');if(remember)localStorage.setItem(CODE_KEY,code);
   try{const id=await documentId(code),key=await encryptionKey(code);if(token!==generation||disposed)return;lastSyncedAt=Number(localStorage.getItem('flowline.cloud.lastConfirmed.'+id))||0;status('正在连接');const name='flowline-cloud-sync',app=getApps().some(a=>a.name===name)?getApp(name):initializeApp(config,name);const auth=getAuth(app);if(!auth.currentUser)await signInAnonymously(auth);if(token!==generation||disposed)return;
    if(token!==generation)return;const db=getFirestore(app),document=doc(db,'syncSpaces',id);let cached;try{cached=decodeCache(localStorage.getItem('flowline.cloud.cache.'+id))}catch{}
    const visible=workspaceForSync(api.read());const s={code,id,key,db,document,model:emptyModel(),visible:copy(visible),pending:new Set(),revision:0,ready:false,closed:false,retry:2500};session=s;
-   if(cached?.model){s.model=normalizeModel(cached.model);s.pending=new Set((cached.pending||[]).filter(id=>s.model.fields[id]));const change=reconcile(s.model,cached.visible||materialize(s.model),visible,stamp(s));s.model=change.model;change.changed.forEach(id=>s.pending.add(id))}
+   if(cached?.model){s.model=normalizeModel(cached.model);s.pending=new Set((cached.pending||[]).filter(id=>s.model.fields[id]));// A different tab can advance the shared cache while this tab is still editing.
+    // Only differences from this tab's own last view count as new edits.
+    if(previous&&!previous.seed){
+     s.model=merge(s.model,previous.model);
+     for(const id of previous.pending)if(previous.model.fields[id]){s.model.fields[id]=previous.model.fields[id];s.pending.add(id)}
+    }
+    const change=reconcile(s.model,previous?.visible||cached.visible||materialize(s.model),visible,stamp(s));s.model=change.model;change.changed.forEach(id=>s.pending.add(id))}
    else{s.seed=copy(visible)}
    const snapshot=await getDocFromServer(document);if(!isCurrent(s))return;const {model:remote,legacy}=await readStorage(db,snapshot,key,getDocFromServer);if(s.seed){const current=workspaceForSync(api.read()),baseStamp={at:Math.max(Date.now(),latest(remote)+1),by:device};const seeded=seedMissing(remote,current,baseStamp);const early=reconcile(seeded.model,s.seed,current,{at:baseStamp.at+1,by:device});s.model=early.model;s.pending=new Set([...seeded.changed,...early.changed]);s.visible=copy(current);delete s.seed}else receive(s,remote);
    s.ready=true;persist(s);paint(s);
@@ -47,7 +53,7 @@ export function createSyncClient(api){
  function changed(){if(session){capture(session)}}
  function disconnect({forget=true}={}){stop();lastSyncedAt=0;if(forget)localStorage.removeItem(CODE_KEY);status('已断开 · 数据保留在本机')}
  function flush(){if(session){capture(session);paint(session);if(session.pending.size)void push(session)}}
- window.addEventListener('online',()=>{const code=api.parentCode ? api.parentCode() : localStorage.getItem(CODE_KEY);if(code)void connect(code,{remember:false}).catch(()=>{})});
+ window.addEventListener('online',()=>{const code=api.parentCode ? api.parentCode() : localStorage.getItem(CODE_KEY);if(!disposed&&code)void connect(code,{remember:false}).catch(()=>{})});
  window.addEventListener('offline',()=>{if(session)status('离线 · 已保存在本机')});
  window.addEventListener('focus',flush);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')flush()});
  document.addEventListener('focusout',()=>setTimeout(()=>{if(session)paint(session)},0));document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>setTimeout(flush,0)));window.addEventListener('dragend',()=>setTimeout(flush,0));
