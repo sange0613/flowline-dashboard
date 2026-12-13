@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>施工图打卡 · 本机副本</title>
+<style>
+body{background:#161916;color:#dfe8de;font:15px/1.65 system-ui;max-width:780px;margin:5vh auto;padding:18px}
+button{font:inherit;color:#142414;background:#b5d0ac;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+details{border-bottom:1px solid #394139;padding:12px 0} summary{cursor:pointer}p{color:#b6c1b6}
+</style>
+<h1>施工图打卡 · 本机副本</h1>
+<p>只读查看当前浏览器内的施工图清单、同步前快照和独立保存的图纸。导出文件包含图纸和备注，请妥善保管。</p>
+<button id="download">导出施工图核对文件</button>
+<main></main>
+<script>
+function read(key){
+ try{return JSON.parse(localStorage.getItem(key))}catch{return null}
+}
+const current=read('flowline.workspace.v1');
+const records=[];
+function add(label,scope,items,pageNotes){
+ if(!Array.isArray(items))return;
+ records.push({label,scope,items,pageNotes});
+ const section=document.createElement('details');
+ const heading=document.createElement('summary');
+ heading.textContent=label+' · '+items.length+' 张 · 已完成 '+items.filter(i=>i.done).length;
+ const body=document.createElement('p');
+ body.textContent=items.map(i=>i.title).join('、');
+ section.append(heading,body);
+ document.querySelector('main').append(section);
+}
+for(const snapshot of [current,...(read('flowline.cloud.recovery.v1')||[])]){
+ const date=snapshot?.at?new Date(snapshot.at).toLocaleString():'当前';
+ for(const p of snapshot?.projects||[]){
+  for(const f of p.flows?.length?p.flows:[p]){
+   if(f.viewMode!=='drawing'&&!f.drawingData)continue;
+   const items=f.stages.map(s=>({...f.drawingData?.items?.find(i=>i.id===s.id),id:s.id,title:s.title,category:s.category,notes:s.remark,done:s.status==='done'}));
+   add(date+' · '+p.name,p.id+'--'+(p===f?'template':f.id),items,f.drawingData?.pageNotes);
+  }
+ }
+}
+for(const key of Object.keys(localStorage)){
+ if(!key.startsWith('flowline-drawing-')||key.startsWith('flowline-drawing-page-notes-'))continue;
+ const scope=key.slice('flowline-drawing-'.length);
+ const owner=current?.projects?.find(p=>scope.startsWith(p.id+'--'));
+ add('独立副本 · '+(owner?.name||'未匹配项目'),scope,read(key),read('flowline-drawing-page-notes-'+scope));
+}
+document.querySelector('button').onclick=()=>{
+ const a=document.createElement('a');
+ a.download='施工图本机核对-'+Date.now()+'.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(records)],{type:'application/json'}));
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+</script>
+</html>
