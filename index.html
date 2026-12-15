@@ -558,6 +558,24 @@ function resetTemplateProgress(){
 function save(taskUpdate){const p=project();p.stages.forEach(s=>{if(!stageFinished(s))s.actualCompletedAt=''});if(p.flows?.length){const f=p.flows.find(x=>x.id===p.activeFlow);if(f)f.stages=p.stages}if(isTemplate(p))resetTemplateProgress();rememberChange();try{writeWorkspace();$('#saved').textContent='● 已保存至本地'}catch{$('#saved').textContent='保存失败，请导出备份';toast('浏览器存储空间不足，请立即导出备份')}if(taskUpdate)refreshAfterTaskChange(p,taskUpdate);else render()}
 function stats(){const stages=project().stages;const done=stages.filter(s=>s.status==='done').length;const pending=stages.reduce((n,s)=>n+s.tasks.filter(taskPending).length,0);const notes=stages.reduce((n,s)=>n+s.notes.length,0);$('#stats').innerHTML=[['整体进度',stages.length?Math.round(done/stages.length*100):0,'%', '◴'],['流程节点',stages.length,'个','⌁'],['待办事项',pending,'项','☷'],['注意事项',notes,'条','⚑']].map(([l,n,u,i])=>`<div class="stat"><div><div class="stat-label">${l}</div><div class="stat-value">${n}<small>${u}</small></div></div><div class="stat-icon">${i}</div></div>`).join('')}
 function isTemplate(p){return p.id==='xmind-renovation'||p.id==='design-framework-20261028'||p.isTemplate===true}
+if(hostedByDashboard) window.createTodoDesignProject=(name,code,labels=[])=>{
+ if(typeof name!=='string'||!name.trim()||name.length>60)throw Error('请检查项目名称')
+ if(code!==dashboardCode||(code&&!cloudClient?.connected()))throw Error('流程同步尚未就绪，请稍后再试')
+ if(!tabCurrent())throw Error('请刷新页面后再试')
+ if(state.projects.some(p=>!isTemplate(p)&&p.name.trim()===name))throw Error('流程中已有同名项目，请选择已有项目或检查归档')
+ const template=state.projects.find(t=>isTemplate(t)&&isDesignTemplate(t))
+ const flow=template?createFlow(template):{id:uid(),name:'设计项目流程',isDesign:true,stages:[]}
+ if(!template&&labels.length){
+  flow.stages=blankProject(name,labels.length).stages.map((stage,i)=>({...stage,title:labels[i]}))
+ }
+ const q={...blankProject(name,0),example:false,flows:[flow],activeFlow:flow.id,stages:flow.stages,sourceTemplateName:flow.name}
+ state.projects.push(q)
+ try{writeWorkspace()}catch{state.projects.pop();throw Error('流程保存失败，请检查本机空间')}
+ rememberChange()
+ render()
+ cloudClient?.flush()
+ return q.id
+}
 function renderFlowProgress(p){
  updateToday();
  const lists=p.flows?.length?sortedFlows(p).map(f=>({...f,stages:f.id===p.activeFlow?p.stages:f.stages})):[{name:p.name,stages:p.stages}];
